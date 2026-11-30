@@ -80,6 +80,7 @@ export interface Config {
     reviews: Review;
     stories: Story;
     testimonials: Testimonial;
+    faqs: Faq;
     'content-sections': ContentSection;
     'shipping-zones': ShippingZone;
     'store-settings': StoreSetting;
@@ -107,6 +108,7 @@ export interface Config {
     reviews: ReviewsSelect<false> | ReviewsSelect<true>;
     stories: StoriesSelect<false> | StoriesSelect<true>;
     testimonials: TestimonialsSelect<false> | TestimonialsSelect<true>;
+    faqs: FaqsSelect<false> | FaqsSelect<true>;
     'content-sections': ContentSectionsSelect<false> | ContentSectionsSelect<true>;
     'shipping-zones': ShippingZonesSelect<false> | ShippingZonesSelect<true>;
     'store-settings': StoreSettingsSelect<false> | StoreSettingsSelect<true>;
@@ -374,6 +376,23 @@ export interface Product {
   tenant?: (string | null) | Tenant;
   title: string;
   description?: string | null;
+  /**
+   * Short vertical videos shown in « Le sac en mouvement » on this product page. MP4, 5 MB max each. None: the section is hidden.
+   */
+  videos?:
+    | {
+        video: string | Media;
+        /**
+         * Cover image shown before playing. Optional.
+         */
+        poster?: (string | null) | Media;
+        /**
+         * Short label under the video, e.g. « Déballage ».
+         */
+        caption: string;
+        id?: string | null;
+      }[]
+    | null;
   /**
    * First image is the main photo, second is shown on hover.
    */
@@ -772,15 +791,29 @@ export interface PromoCode {
 export interface Offer {
   id: string;
   tenant?: (string | null) | Tenant;
+  /**
+   * Card title, e.g. « Le Duo Signature ».
+   */
   title: string;
+  /**
+   * First line of the card, e.g. « {quantite} Sacs {collection} au choix. ». Empty: the standard wording. Placeholders: {prix} offer price, {prix_barre} price before discount, {pourcentage} discount, {quantite} bags, {collection} collection name, {livraison} delivery text.
+   */
+  subtitle?: string | null;
+  /**
+   * Discounted offers only, after « Avantage : », e.g. « {livraison} + −{pourcentage} % sur le 2ᵉ sac ». Empty: the standard wording. The « Total » line is automatic. Placeholders: {prix} offer price, {prix_barre} price before discount, {pourcentage} discount, {quantite} bags, {collection} collection name, {livraison} delivery text.
+   */
+  advantage?: string | null;
   type: 'bundle' | 'upsell';
   /**
    * Units in the offer.
    */
   quantity?: number | null;
+  /**
+   * Shown on the card and charged at checkout: saving copies it onto the promo code below. 0 = no discount (no code needed).
+   */
   discountPercent?: number | null;
   /**
-   * Code sent with the order so the server recomputes the same discount.
+   * Code sent with the order so the server recomputes the same discount. Its percentage follows this offer. Use a code reserved for this offer.
    */
   promoCode?: (string | null) | PromoCode;
   /**
@@ -873,6 +906,30 @@ export interface Testimonial {
   featured?: boolean | null;
   /**
    * Published on the storefront.
+   */
+  active?: boolean | null;
+  sortOrder?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faqs".
+ */
+export interface Faq {
+  id: string;
+  tenant?: (string | null) | Tenant;
+  question: string;
+  /**
+   * Plain text. Separate paragraphs with a blank line. {whatsapp} becomes a link to the store’s WhatsApp. Only write what is true and confirmed.
+   */
+  answer: string;
+  /**
+   * Empty: every collection. Otherwise only on these collections’ product pages.
+   */
+  categories?: (string | Category)[] | null;
+  /**
+   * Shown on the storefront.
    */
   active?: boolean | null;
   sortOrder?: number | null;
@@ -1170,6 +1227,10 @@ export interface PayloadLockedDocument {
         value: string | Testimonial;
       } | null)
     | ({
+        relationTo: 'faqs';
+        value: string | Faq;
+      } | null)
+    | ({
         relationTo: 'content-sections';
         value: string | ContentSection;
       } | null)
@@ -1406,6 +1467,14 @@ export interface ProductsSelect<T extends boolean = true> {
   tenant?: T;
   title?: T;
   description?: T;
+  videos?:
+    | T
+    | {
+        video?: T;
+        poster?: T;
+        caption?: T;
+        id?: T;
+      };
   gallery?:
     | T
     | {
@@ -1618,6 +1687,8 @@ export interface PromoCodesSelect<T extends boolean = true> {
 export interface OffersSelect<T extends boolean = true> {
   tenant?: T;
   title?: T;
+  subtitle?: T;
+  advantage?: T;
   type?: T;
   quantity?: T;
   discountPercent?: T;
@@ -1703,6 +1774,20 @@ export interface TestimonialsSelect<T extends boolean = true> {
   photo?: T;
   link?: T;
   featured?: T;
+  active?: T;
+  sortOrder?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faqs_select".
+ */
+export interface FaqsSelect<T extends boolean = true> {
+  tenant?: T;
+  question?: T;
+  answer?: T;
+  categories?: T;
   active?: T;
   sortOrder?: T;
   updatedAt?: T;

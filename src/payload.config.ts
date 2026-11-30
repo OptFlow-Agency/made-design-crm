@@ -28,6 +28,7 @@ import { ShippingZones } from '@/collections/ShippingZones'
 import { Stories } from '@/collections/Stories'
 import { StoreSettings } from '@/collections/StoreSettings'
 import { Testimonials } from '@/collections/Testimonials'
+import { Faqs } from '@/collections/Faqs'
 import { PlatformMedia } from '@/collections/PlatformMedia'
 import { Tenants } from '@/collections/Tenants'
 import { Users } from '@/collections/Users'
@@ -92,6 +93,7 @@ export default buildConfig({
     Reviews,
     Stories,
     Testimonials,
+    Faqs,
     ContentSections,
     ShippingZones,
     StoreSettings,

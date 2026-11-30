@@ -54,6 +54,12 @@ export const productOut = (req: PayloadRequest, p: Product, storeThreshold?: num
     // — product page —
     short_description: p.shortDescription ?? null,
     images,
+    // Showcase videos (product « Media » tab). The poster is optional; the caption labels the card.
+    videos: (p.videos ?? []).flatMap((v) => {
+      if (!isDoc<Media>(v.video) || !v.video.url) return []
+      const poster = mediaOut(req, v.poster)
+      return [{ url: absoluteUrl(req, v.video.url), mime: v.video.mimeType ?? 'video/mp4', width: v.video.width ?? null, height: v.video.height ?? null, poster: poster?.sizes[800] ?? poster?.url ?? null, caption: v.caption }]
+    }),
     benefits: (p.benefits ?? []).map((b) => ({ icon: b.icon ?? 'sparkle', title: b.title, description: b.description ?? null })),
     details: d
       ? {

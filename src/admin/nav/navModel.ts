@@ -7,7 +7,7 @@
 
 export type IconName =
   | 'layout-dashboard' | 'package' | 'tags' | 'boxes' | 'shopping-cart' | 'users' | 'ticket' | 'percent'
-  | 'star' | 'quote' | 'book-open' | 'layout-template' | 'images' | 'store' | 'truck' | 'building' | 'user-cog'
+  | 'star' | 'quote' | 'help' | 'book-open' | 'layout-template' | 'images' | 'store' | 'truck' | 'building' | 'user-cog'
   | 'sliders' | 'folder' | 'shield'
 
 export type NavLinkItem = {
@@ -58,6 +58,7 @@ export const SECTION_DEFS: { key: string; label: string; items: Def[] }[] = [
       { slug: 'stories', kind: 'collection', icon: 'book-open' },
       { slug: 'reviews', kind: 'collection', icon: 'star' },
       { slug: 'testimonials', kind: 'collection', icon: 'quote' },
+      { slug: 'faqs', kind: 'collection', icon: 'help' },
       { slug: 'media', kind: 'collection', icon: 'images' },
     ],
   },

@@ -1,6 +1,7 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, PayloadRequest } from 'payload'
 
 import { moduleAccess } from '@/access/modules'
+import { MAX_VIDEO_BYTES } from '@/collections/Media'
 import { tenantSlugField } from '@/utilities/tenantFields'
 
 /** Icon keys the storefront knows how to draw. A fixed list so admins can't inject markup. */
@@ -32,7 +33,7 @@ export const Products: CollectionConfig = {
   },
   defaultSort: 'sortOrder',
   fields: [
-    { name: 'title', type: 'text', required: true },
+    { name: 'title', type: 'text', required: true, admin: { components: { Cell: '@/collections/Products/components/TitleCell#TitleCell' } } },
     {
       type: 'tabs',
       tabs: [
@@ -40,6 +41,33 @@ export const Products: CollectionConfig = {
           label: 'Content',
           fields: [
             { name: 'description', type: 'textarea' },
+            {
+              name: 'videos',
+              label: 'Showcase videos',
+              type: 'array',
+              maxRows: 6,
+              admin: { description: 'Short vertical videos shown in « Le sac en mouvement » on this product page. MP4, 5 MB max each. None: the section is hidden.' },
+              fields: [
+                {
+                  name: 'video',
+                  type: 'upload',
+                  relationTo: 'media',
+                  required: true,
+                  filterOptions: { mimeType: { contains: 'video/' } },
+                  validate: async (value: unknown, { req }: { req: PayloadRequest }) => {
+                    const id = value && typeof value === 'object' && 'id' in value ? (value as { id: string }).id : value
+                    if (!id) return 'Choose a video.'
+                    const doc = await req.payload.findByID({ collection: 'media', id: id as string, depth: 0, req }).catch(() => null)
+                    if (!doc) return true
+                    if (!doc.mimeType?.startsWith('video/')) return 'This file is not a video.'
+                    if ((doc.filesize ?? 0) > MAX_VIDEO_BYTES) return `This video is ${((doc.filesize ?? 0) / 1024 / 1024).toFixed(1)} MB. Videos must be 5 MB or smaller.`
+                    return true
+                  },
+                },
+                { name: 'poster', type: 'upload', relationTo: 'media', filterOptions: { mimeType: { contains: 'image/' } }, admin: { description: 'Cover image shown before playing. Optional.' } },
+                { name: 'caption', type: 'text', required: true, admin: { description: 'Short label under the video, e.g. « Déballage ».' } },
+              ],
+            },
             {
               name: 'gallery',
               type: 'array',

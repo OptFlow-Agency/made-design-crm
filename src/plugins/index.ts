@@ -30,6 +30,7 @@ export const plugins: Plugin[] = [
       reviews: {},
       stories: {},
       testimonials: {},
+      faqs: {},
       'content-sections': {},
       'shipping-zones': {},
       'store-settings': { isGlobal: true },

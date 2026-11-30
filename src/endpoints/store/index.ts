@@ -291,9 +291,10 @@ const offers: Endpoint = {
     const slugOf = (v: unknown) => (typeof v === 'object' && v ? (v as { slug?: string }).slug : undefined)
     return found.docs.flatMap((o) => {
       const code = typeof o.promoCode === 'object' && o.promoCode ? o.promoCode : null
-      if (!code || !isPromoUsable(code, Number.POSITIVE_INFINITY)) return []
+      // An offer without a code is a plain, undiscounted card (e.g. « 1 sac »). With a code, it must be usable.
+      if (code ? !isPromoUsable(code, Number.POSITIVE_INFINITY) : Number(o.discountPercent) > 0) return []
       const offerSlugs = (o.products ?? []).map(slugOf).filter(Boolean) as string[]
-      const codeSlugs = (code.products ?? []).map(slugOf).filter(Boolean) as string[]
+      const codeSlugs = (code?.products ?? []).map(slugOf).filter(Boolean) as string[]
       // Eligible = in the offer's list AND the code's list (empty means "any"). /promo only discounts the code's products.
       const products = eligibleSlugs(offerSlugs, codeSlugs)
       // Two restricted lists with nothing in common: the offer can't apply to anything, so it is not offered.
@@ -303,15 +304,17 @@ const offers: Endpoint = {
         title: o.title,
         type: o.type,
         quantity: o.quantity ?? 1,
-        percent: code.percent,
-        code: code.code,
-        second_item_only: Boolean(code.secondItemOnly),
-        min_subtotal: code.minSubtotal ?? null,
+        percent: code?.percent ?? 0,
+        code: code?.code ?? null,
+        second_item_only: Boolean(code?.secondItemOnly),
+        min_subtotal: code?.minSubtotal ?? null,
+        subtitle: o.subtitle ?? null,
+        advantage: o.advantage ?? null,
         badge: o.badge ?? null,
         default_selected: Boolean(o.defaultSelected),
         duration_seconds: o.durationSeconds ?? null,
         products,
-        ends_at: code.endsAt ?? null,
+        ends_at: code?.endsAt ?? null,
       }]
     })
   }, 'public, s-maxage=30, stale-while-revalidate=60'),
@@ -420,6 +423,64 @@ const reviews: Endpoint = {
   }, 'public, s-maxage=60, stale-while-revalidate=300'),
 }
 
+/**
+ * POST /api/store/:tenant/reviews → { ok: true }. A customer's review from the product page.
+ * Saved as « Pending » (never public until approved in Sales → Reviews), linked to the product, source « site ».
+ * `website` is a honeypot: humans never see it, bots fill it in, and get a silent success.
+ */
+const submitReview: Endpoint = {
+  path: `${PATH}/reviews`,
+  method: 'post',
+  handler: storeHandler(async ({ req, tenant }) => {
+    const body = await req.json!()
+    const text = (v: unknown, max: number) => String(v ?? '').replace(/\s+\n/g, '\n').trim().slice(0, max)
+    if (text(body?.website, 200)) return { ok: true }
+    const author = text(body?.author, 60)
+    const review = text(body?.text, 1500)
+    const rating = Number(body?.rating)
+    if (author.length < 2) throw new StoreError('invalid_author')
+    if (review.length < 10) throw new StoreError('invalid_text')
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new StoreError('invalid_rating')
+    const product = (await req.payload.find({
+      collection: 'products',
+      where: { and: [{ tenant: { equals: tenant.id } }, { slug: { equals: text(body?.product, 200) } }, { active: { equals: true } }] },
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+    })).docs[0]
+    if (!product) throw new StoreError('invalid_product')
+    await req.payload.create({
+      collection: 'reviews',
+      overrideAccess: true,
+      data: { tenant: tenant.id, product: product.id, author, text: review, rating, source: 'site', status: 'pending' } as never,
+    })
+    return { ok: true }
+  }),
+}
+
+/** GET /api/store/:tenant/faqs[?collection=slug]: active questions in order; those limited to other collections are left out. */
+const faqs: Endpoint = {
+  path: `${PATH}/faqs`,
+  method: 'get',
+  handler: storeHandler(async ({ req, tenant }) => {
+    const collection = new URL(req.url as string).searchParams.get('collection')
+    const found = await req.payload.find({
+      collection: 'faqs',
+      where: { and: [{ tenant: { equals: tenant.id } }, { active: { equals: true } }] },
+      sort: 'sortOrder',
+      depth: 1,
+      pagination: false,
+      overrideAccess: true,
+    })
+    return found.docs
+      .filter((f) => {
+        const slugs = (f.categories ?? []).map((c) => (typeof c === 'object' && c ? c.slug : null)).filter(Boolean)
+        return !slugs.length || !collection || slugs.includes(collection)
+      })
+      .map((f) => ({ question: f.question, answer: paragraphs(f.answer) }))
+  }, 'public, s-maxage=60, stale-while-revalidate=300'),
+}
+
 /** GET /api/store/:tenant/testimonials[?featured=1]: published customer quotes, in order. */
 const testimonials: Endpoint = {
   path: `${PATH}/testimonials`,
@@ -459,8 +520,10 @@ export const storeEndpoints: Endpoint[] = [
   content,
   stories,
   reviews,
+  submitReview,
+  faqs,
   testimonials,
   offers,
   promos,
-  ...['products', 'promo', 'orders', 'settings', 'collections', 'content', 'stories', 'reviews', 'testimonials', 'offers', 'promos'].map(options),
+  ...['products', 'promo', 'orders', 'settings', 'collections', 'content', 'stories', 'reviews', 'faqs', 'testimonials', 'offers', 'promos'].map(options),
 ]

@@ -11,6 +11,7 @@ const TENANT_SCOPED: CollectionSlug[] = [
   'orders',
   'reviews',
   'testimonials',
+  'faqs',
   'offers',
   'promo-codes',
   'shipping-zones',

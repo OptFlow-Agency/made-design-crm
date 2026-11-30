@@ -1,6 +1,7 @@
 import { WatchTenantCollection as WatchTenantCollection_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
 import { TenantField as TenantField_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
 import { AssignTenantFieldTrigger as AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
+import { TitleCell as TitleCell_5f6d3cdecffbbda15a83eaa6366cb194 } from '@/collections/Products/components/TitleCell'
 import { StatusCell as StatusCell_8f206b1664610466b0d12ec5acac877d } from '@/collections/Orders/components/StatusCell'
 import { ItemImage as ItemImage_2dbb96502eb0a33120ce60b293ab2eac } from '@/collections/Orders/components/ItemImage'
 import { ItemRowLabel as ItemRowLabel_116fd2adf2922e64d46879fcae836caa } from '@/collections/Orders/components/ItemRowLabel'
@@ -22,6 +23,7 @@ export const importMap = {
   "@payloadcms/plugin-multi-tenant/client#WatchTenantCollection": WatchTenantCollection_1d0591e3cf4f332c83a86da13a0de59a,
   "@payloadcms/plugin-multi-tenant/client#TenantField": TenantField_1d0591e3cf4f332c83a86da13a0de59a,
   "@payloadcms/plugin-multi-tenant/client#AssignTenantFieldTrigger": AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a,
+  "@/collections/Products/components/TitleCell#TitleCell": TitleCell_5f6d3cdecffbbda15a83eaa6366cb194,
   "@/collections/Orders/components/StatusCell#StatusCell": StatusCell_8f206b1664610466b0d12ec5acac877d,
   "@/collections/Orders/components/ItemImage#ItemImage": ItemImage_2dbb96502eb0a33120ce60b293ab2eac,
   "@/collections/Orders/components/ItemRowLabel#ItemRowLabel": ItemRowLabel_116fd2adf2922e64d46879fcae836caa,
