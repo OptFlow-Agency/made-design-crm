@@ -38,6 +38,34 @@ import { plugins } from './plugins'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
+/**
+ * Supabase's pooler (Supavisor) speaks two modes on the same host:
+ *  - :5432 session mode — every pool client pins one real Postgres connection for its whole life, and the
+ *    total across ALL clients (local dev + every Vercel instance + Supabase services) is capped at the
+ *    project's pool size. Once it's full, new connections fail ("max clients reached") and admin saves
+ *    break with "Failed query: ... payload_locked_documents ...".
+ *  - :6543 transaction mode — a server connection is borrowed only for one transaction, so many app
+ *    clients share a few real connections. This is what serverless + Payload needs.
+ * The app always runs on transaction mode. `payload migrate` keeps session mode (DDL / session state),
+ * or uses DATABASE_MIGRATION_URL when set.
+ */
+const isMigrateCommand = process.argv.some((arg) => arg.startsWith('migrate'))
+
+function resolveConnectionString(): string {
+  const url = (isMigrateCommand && process.env.DATABASE_MIGRATION_URL) || process.env.DATABASE_URL || ''
+  if (isMigrateCommand || !url) return url
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname.endsWith('.pooler.supabase.com') && parsed.port === '5432') {
+      parsed.port = '6543'
+      return parsed.toString()
+    }
+  } catch {
+    // Not a parseable URL — use as is.
+  }
+  return url
+}
+
 export default buildConfig({
   admin: {
     user: Users.slug,
@@ -77,7 +105,7 @@ export default buildConfig({
     // migrations only (`pnpm payload migrate:create`, applied by `payload migrate` in `vercel-build`).
     push: false,
     pool: {
-      connectionString: process.env.DATABASE_URL || '',
+      connectionString: resolveConnectionString(),
       // Serverless: every instance has its own pool, and Supabase's pooler allows few clients in total.
       // Keep each instance small and release idle connections fast. Override with DATABASE_POOL_MAX. Local dev gets a bigger pool: an admin page fires several queries at once and a save holds a transaction.
       max: Number(process.env.DATABASE_POOL_MAX) || (process.env.NODE_ENV === 'production' ? 2 : 8),

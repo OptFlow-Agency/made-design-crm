@@ -1,16 +1,16 @@
-# Graph Report - made-design-crm  (2026-11-23)
+# Graph Report - made-design-crm  (2026-11-30)
 
 ## Corpus Check
-- 134 files · ~345,603 words
+- 137 files · ~361,850 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 959 nodes · 1375 edges · 46 communities (40 shown, 6 thin omitted)
+- 969 nodes · 1387 edges · 50 communities (40 shown, 10 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 6 edges (avg confidence: 0.6)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `725021ae`
+- Built from commit: `d562f0dc`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -43,8 +43,12 @@
 - [[_COMMUNITY_components.json|components.json]]
 - [[_COMMUNITY_index.ts|index.ts]]
 - [[_COMMUNITY_Payload CMS Querying Reference|Payload CMS Querying Reference]]
+- [[_COMMUNITY_index.ts|index.ts]]
 - [[_COMMUNITY_Payload CMS Adapters Reference|Payload CMS Adapters Reference]]
+- [[_COMMUNITY_index.ts|index.ts]]
 - [[_COMMUNITY_admin.e2e.spec.ts|admin.e2e.spec.ts]]
+- [[_COMMUNITY_maison-sabra-testimonials.seed.spec.ts|maison-sabra-testimonials.seed.spec.ts]]
+- [[_COMMUNITY_maison-sabra-zman-details.seed.spec.ts|maison-sabra-zman-details.seed.spec.ts]]
 - [[_COMMUNITY_route.ts|route.ts]]
 - [[_COMMUNITY_next.config.ts|next.config.ts]]
 - [[_COMMUNITY_eslint.config.mjs|eslint.config.mjs]]
@@ -84,35 +88,35 @@
 ## Import Cycles
 - None detected.
 
-## Communities (46 total, 6 thin omitted)
+## Communities (50 total, 10 thin omitted)
 
 ### Community 0 - "index.ts"
-Cohesion: 0.07
-Nodes (48): prepareOrder(), absoluteUrl(), allowedOrigins(), corsHeaders(), Handler, parseItems(), preflight(), resolveTenant() (+40 more)
+Cohesion: 0.06
+Nodes (51): prepareOrder(), absoluteUrl(), allowedOrigins(), corsHeaders(), Handler, isAllowedOrigin(), isVercelPreview(), parseItems() (+43 more)
 
 ### Community 1 - "checkRole"
-Cohesion: 0.08
-Nodes (37): adminOnly(), adminOnlyFieldAccess(), adminOrSelf(), adminOrStoreAdminFieldAccess(), isAdmin(), isStaff(), canCreateStaff(), deleteStaff() (+29 more)
+Cohesion: 0.10
+Nodes (30): adminOnly(), adminOnlyFieldAccess(), adminOrSelf(), adminOrStoreAdminFieldAccess(), isAdmin(), isStaff(), canCreateStaff(), deleteStaff() (+22 more)
 
 ### Community 2 - "payload-types.ts"
 Cohesion: 0.04
 Nodes (45): Auth, CategoriesSelect, Category, CollectionsWidget, Config, ContentSection, ContentSectionsSelect, Customer (+37 more)
 
 ### Community 3 - "theme.ts"
-Cohesion: 0.10
-Nodes (35): getActiveBranding(), getActiveTenant(), LoginTheme(), TenantLogo(), url(), TenantTheme(), ThemeStyle(), COLOR_KEYS (+27 more)
+Cohesion: 0.09
+Nodes (39): getActiveBranding(), getActiveTenant(), LoginTheme(), TenantLogo(), url(), TenantTheme(), ThemeStyle(), COLOR_KEYS (+31 more)
 
 ### Community 4 - "DashboardView.tsx"
 Cohesion: 0.08
-Nodes (40): AgencyOverview(), cap(), DashboardView(), Href, Ctx, Day, dayKey(), loadAgencyOverview() (+32 more)
+Nodes (41): AgencyOverview(), cap(), DashboardView(), Href, Ctx, Day, dayKey(), loadAgencyOverview() (+33 more)
 
 ### Community 5 - "Payload Plugin Development"
 Cohesion: 0.05
 Nodes (42): Adapter, Adding Fields to Collections, Adding Hooks, Adding New Collections, Adding Root-Level Endpoints, Admin Components, Best Practices, Client Components (+34 more)
 
 ### Community 6 - "dependencies"
-Cohesion: 0.05
-Nodes (37): dependencies, class-variance-authority, clsx, cross-env, date-fns, dotenv, embla-carousel-auto-scroll, embla-carousel-react (+29 more)
+Cohesion: 0.04
+Nodes (46): dependencies, class-variance-authority, clsx, cross-env, date-fns, dotenv, embla-carousel-auto-scroll, embla-carousel-react (+38 more)
 
 ### Community 7 - "Payload Ecommerce Template"
 Cohesion: 0.06
@@ -123,8 +127,8 @@ Cohesion: 0.06
 Nodes (33): Access Control Function Arguments, Advanced Patterns, At a Glance, Auth Collection Patterns, Basic Field Access, Basic Patterns, Best Practices, Collection Access Control (+25 more)
 
 ### Community 9 - "scripts"
-Cohesion: 0.06
-Nodes (32): description, engines, node, license, name, pnpm, onlyBuiltDependencies, scripts (+24 more)
+Cohesion: 0.09
+Nodes (23): scripts, build, dev, dev:prod, generate:importmap, generate:types, ii, import:data (+15 more)
 
 ### Community 10 - "Payload CMS Access Control - Advanced Patterns"
 Cohesion: 0.06
@@ -135,7 +139,7 @@ Cohesion: 0.06
 Nodes (32): Capability Guards, Common Patterns, Container Type Switching, Data Guards, fieldAffectsData, fieldHasMaxDepth, fieldHasSubFields, fieldIsArrayType (+24 more)
 
 ### Community 12 - "importMap.js"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (12): importMap, Args, Args, Args, TenantIcon(), ItemImage(), Item, ItemRowLabel() (+4 more)
 
 ### Community 13 - "Payload Custom API Endpoints Reference"
@@ -163,28 +167,28 @@ Cohesion: 0.08
 Nodes (26): 1. Local API Access Control (CRITICAL), 2. Transaction Failures in Hooks, 3. Infinite Hook Loops, Access Control with Type Safety, Basic Collection, Best Practices, Common Fields, Common Gotchas (+18 more)
 
 ### Community 19 - "payload.config.ts"
-Cohesion: 0.09
-Nodes (9): GET, ContentSections, StoreSettings, dirname, filename, plugins, DEFAULT_BENEFITS, TESTIMONIALS (+1 more)
+Cohesion: 0.07
+Nodes (16): GET, Categories, ContentSections, Products, PromoCodes, ShippingZones, Stories, Testimonials (+8 more)
 
 ### Community 20 - "Payload CMS Field Types Reference"
 Cohesion: 0.09
 Nodes (22): Advanced Lexical Configuration, Array, Blocks, Collapsible (Layout), Conditional Fields, Field Type Guards, Geospatial Queries, Join Fields (+14 more)
 
 ### Community 21 - "AdminNav.tsx"
-Cohesion: 0.13
+Cohesion: 0.15
 Nodes (16): AdminNav(), media(), ROLE_LABEL(), AGENCY_ONLY, Def, IconName, NavLinkItem, NavSectionModel (+8 more)
 
 ### Community 22 - "modules.ts"
-Cohesion: 0.18
-Nodes (14): ALSO_READABLE_BY, ALSO_WRITABLE_BY, canRead(), canWrite(), hasFullAccess(), hiddenCollectionsFor(), manages(), moduleAccess() (+6 more)
+Cohesion: 0.27
+Nodes (10): ALSO_READABLE_BY, ALSO_WRITABLE_BY, canRead(), canWrite(), hasFullAccess(), hiddenCollectionsFor(), manages(), owner (+2 more)
 
 ### Community 23 - "idOf"
 Cohesion: 0.20
 Nodes (12): adjustStock(), Line, move(), RELEASED, linkCustomer(), refreshCustomerStats(), trackStatus(), ORDER_STATUSES (+4 more)
 
 ### Community 24 - "tenantFields.ts"
-Cohesion: 0.21
-Nodes (9): Categories, BENEFIT_ICONS, Products, PromoCodes, Stories, slugify(), tenantIdOf(), tenantSlugField() (+1 more)
+Cohesion: 0.33
+Nodes (6): moduleAccess(), BENEFIT_ICONS, slugify(), tenantIdOf(), tenantSlugField(), uniquePerTenant()
 
 ### Community 25 - "components.json"
 Cohesion: 0.14
@@ -227,24 +231,24 @@ Cohesion: 0.50
 Nodes (3): dirname, filename, Media
 
 ## Knowledge Gaps
-- **537 isolated node(s):** `singleQuote`, `trailingComma`, `printWidth`, `semi`, `$schema` (+532 more)
+- **540 isolated node(s):** `singleQuote`, `trailingComma`, `printWidth`, `semi`, `$schema` (+535 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Payload Plugin Development` connect `Payload Plugin Development` to `Advanced Patterns`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
+  _High betweenness centrality (0.042) - this node is a cross-community bridge._
 - **Why does `Payload CMS Access Control Reference` connect `Payload CMS Access Control Reference` to `Payload CMS Querying Reference`?**
   _High betweenness centrality (0.021) - this node is a cross-community bridge._
 - **Why does `Payload CMS Access Control - Advanced Patterns` connect `Payload CMS Access Control - Advanced Patterns` to `Payload CMS Querying Reference`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **What connects `singleQuote`, `trailingComma`, `printWidth` to the rest of the system?**
-  _537 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _540 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `index.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.06666666666666667 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0629800307219662 - nodes in this community are weakly interconnected._
 - **Should `checkRole` be split into smaller, more focused modules?**
-  _Cohesion score 0.08106219426974144 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09797979797979799 - nodes in this community are weakly interconnected._
 - **Should `payload-types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.044444444444444446 - nodes in this community are weakly interconnected._
