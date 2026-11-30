@@ -108,7 +108,11 @@ export default buildConfig({
       connectionString: resolveConnectionString(),
       // Serverless: every instance has its own pool, and Supabase's pooler allows few clients in total.
       // Keep each instance small and release idle connections fast. Override with DATABASE_POOL_MAX. Local dev gets a bigger pool: an admin page fires several queries at once and a save holds a transaction.
-      max: Number(process.env.DATABASE_POOL_MAX) || (process.env.NODE_ENV === 'production' ? 2 : 8),
+      // Must be > 2: a save holds one client for its transaction while Payload runs other queries (e.g. the
+      // document-lock check) on separate clients, and Vercel serves concurrent requests on one instance. With
+      // max 2, two overlapping saves starve each other and pg-pool fails with "timeout exceeded when trying to
+      // connect". Cheap on transaction mode (:6543): Supavisor multiplexes these onto a few server connections.
+      max: Number(process.env.DATABASE_POOL_MAX) || 10,
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000,
     },
