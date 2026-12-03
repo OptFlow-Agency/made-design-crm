@@ -7,6 +7,7 @@ import * as migration_20261124_120000_promo_show_on_product from './20261124_120
 import * as migration_20261130_222414_product_videos from './20261130_222414_product_videos';
 import * as migration_20261130_223216_offer_copy from './20261130_223216_offer_copy';
 import * as migration_20261130_224900_faqs from './20261130_224900_faqs';
+import * as migration_20261203_203642_review_audio from './20261203_203642_review_audio';
 
 export const migrations = [
   {
@@ -52,6 +53,11 @@ export const migrations = [
   {
     up: migration_20261130_224900_faqs.up,
     down: migration_20261130_224900_faqs.down,
-    name: '20261130_224900_faqs'
+    name: '20261130_224900_faqs',
+  },
+  {
+    up: migration_20261203_203642_review_audio.up,
+    down: migration_20261203_203642_review_audio.down,
+    name: '20261203_203642_review_audio'
   },
 ];

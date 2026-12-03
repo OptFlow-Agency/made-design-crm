@@ -850,9 +850,16 @@ export interface Review {
    * e.g. "Salma B." — first name and initial.
    */
   author: string;
-  text: string;
+  /**
+   * Review text or a transcript for the audio.
+   */
+  text?: string | null;
   rating?: number | null;
   photo?: (string | null) | Media;
+  /**
+   * Optional audio review. Use MP3 for broad browser support.
+   */
+  audio?: (string | null) | Media;
   product?: (string | null) | Product;
   /**
    * Link a real order to mark it verified.
@@ -1714,6 +1721,7 @@ export interface ReviewsSelect<T extends boolean = true> {
   text?: T;
   rating?: T;
   photo?: T;
+  audio?: T;
   product?: T;
   order?: T;
   source?: T;

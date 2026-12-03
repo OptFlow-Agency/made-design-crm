@@ -97,6 +97,46 @@ describe('storefront API', () => {
     }
   })
 
+  it('persists audio attached by a review editor and publishes it only when approved', async () => {
+    const editor = await payload.create({
+      collection: 'users',
+      data: {
+        email: `zz-review-editor-${stamp}@example.test`,
+        password: 'Test-pass-123!',
+        roles: ['staff'],
+        manageModules: ['website'],
+        tenants: [{ tenant: tenant.id }],
+      },
+    })
+    // Seed the media row directly so this test never writes a file to storage.
+    const audio = await payload.db.create({
+      collection: 'media',
+      data: { tenant: tenant.id, alt: 'Review recording', mimeType: 'audio/mpeg', filename: `review-${stamp}.mp3`, filesize: 1024 },
+    })
+    const review = await payload.create({
+      collection: 'reviews',
+      data: { tenant: tenant.id, author: 'Salma', text: 'Merci pour ce beau sac.', status: 'pending' },
+    })
+    try {
+      const access = { user: { ...editor, collection: 'users' as const }, overrideAccess: false }
+      await payload.update({ collection: 'reviews', id: review.id, data: { audio: audio.id }, ...access })
+      const reloaded = await payload.findByID({ collection: 'reviews', id: review.id, depth: 0, ...access })
+      expect(reloaded.audio).toBe(audio.id)
+      expect((await call('get', 'reviews')).json.reviews).toEqual([])
+
+      await payload.update({ collection: 'reviews', id: review.id, data: { status: 'approved' }, ...access })
+      const { json } = await call('get', 'reviews')
+      expect(json.reviews).toEqual([expect.objectContaining({
+        author: 'Salma',
+        audio: expect.stringContaining(`review-${stamp}.mp3`),
+      })])
+    } finally {
+      await payload.delete({ collection: 'reviews', id: review.id })
+      await payload.db.deleteOne({ collection: 'media', where: { id: { equals: audio.id } } })
+      await payload.delete({ collection: 'users', id: editor.id })
+    }
+  })
+
   it('only answers browsers from the store domain, and unknown stores 404', async () => {
     const allowed = await call('get', 'products', undefined, { origin: ORIGIN })
     expect(allowed.headers.get('access-control-allow-origin')).toBe(ORIGIN)

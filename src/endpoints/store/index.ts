@@ -4,7 +4,7 @@ import { isValidMoroccanPhone } from '@/utilities/phone'
 import { isPromoUsable, promoDiscount } from '@/utilities/promo'
 import { effectivePrice, findVariant, stockInfo } from '@/utilities/pricing'
 
-import { parseItems, preflight, StoreError, storeHandler } from './helpers'
+import { absoluteUrl, parseItems, preflight, StoreError, storeHandler } from './helpers'
 import { mediaOut, paragraphs, productOut } from './serialize'
 
 const PATH = '/store/:tenant'
@@ -404,21 +404,25 @@ const reviews: Endpoint = {
       limit: 50,
       overrideAccess: true,
     })
-    const rated = found.docs.filter((r) => r.rating)
+    const reviews = found.docs.map((r) => ({
+      author: r.author,
+      title: r.title ?? null,
+      text: r.text ?? '',
+      rating: r.rating ?? null,
+      photo: mediaOut(req, r.photo),
+      audio: typeof r.audio === 'object' && r.audio?.mimeType?.startsWith('audio/')
+        ? absoluteUrl(req, r.audio.url)
+        : null,
+      verified: Boolean(r.verifiedPurchase),
+      source: r.source,
+      reply: r.reply ?? null,
+      date: r.createdAt,
+    })).filter((r) => r.text.trim() || r.audio)
+    const rated = reviews.filter((r) => r.rating)
     return {
       count: rated.length,
       average: rated.length ? Math.round((rated.reduce((s, r) => s + (r.rating ?? 0), 0) / rated.length) * 10) / 10 : null,
-      reviews: found.docs.map((r) => ({
-        author: r.author,
-        title: r.title ?? null,
-        text: r.text,
-        rating: r.rating ?? null,
-        photo: mediaOut(req, r.photo),
-        verified: Boolean(r.verifiedPurchase),
-        source: r.source,
-        reply: r.reply ?? null,
-        date: r.createdAt,
-      })),
+      reviews,
     }
   }, 'public, s-maxage=60, stale-while-revalidate=300'),
 }
