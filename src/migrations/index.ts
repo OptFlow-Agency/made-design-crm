@@ -1,3 +1,4 @@
+import * as migration_20261204_220000_product_showcase from './20261204_220000_product_showcase';
 import * as migration_20261104_173711_initial_uuid from './20261104_173711_initial_uuid';
 import * as migration_20261105_200823_ecommerce_conversion from './20261105_200823_ecommerce_conversion';
 import * as migration_20261119_212625_testimonials from './20261119_212625_testimonials';
@@ -60,4 +61,5 @@ export const migrations = [
     down: migration_20261203_203642_review_audio.down,
     name: '20261203_203642_review_audio'
   },
+  { up: migration_20261204_220000_product_showcase.up, down: migration_20261204_220000_product_showcase.down, name: '20261204_220000_product_showcase' },
 ];

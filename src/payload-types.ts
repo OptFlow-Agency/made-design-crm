@@ -376,20 +376,26 @@ export interface Product {
   tenant?: (string | null) | Tenant;
   title: string;
   description?: string | null;
+  showcaseHeading?: string | null;
+  showcaseIntroduction?: string | null;
   /**
-   * Short vertical videos shown in « Le sac en mouvement » on this product page. MP4, 5 MB max each. None: the section is hidden.
+   * Drag to reorder. Desktop carousel; mobile grid. Leave empty to hide the section.
    */
-  videos?:
+  showcaseMedia?:
     | {
-        video: string | Media;
+        media: string | Media;
         /**
-         * Cover image shown before playing. Optional.
+         * Optional caption shown below the media.
+         */
+        caption?: string | null;
+        /**
+         * Optional override of the media library description.
+         */
+        alt?: string | null;
+        /**
+         * Optional cover image for videos.
          */
         poster?: (string | null) | Media;
-        /**
-         * Short label under the video, e.g. « Déballage ».
-         */
-        caption: string;
         id?: string | null;
       }[]
     | null;
@@ -1474,12 +1480,15 @@ export interface ProductsSelect<T extends boolean = true> {
   tenant?: T;
   title?: T;
   description?: T;
-  videos?:
+  showcaseHeading?: T;
+  showcaseIntroduction?: T;
+  showcaseMedia?:
     | T
     | {
-        video?: T;
-        poster?: T;
+        media?: T;
         caption?: T;
+        alt?: T;
+        poster?: T;
         id?: T;
       };
   gallery?:

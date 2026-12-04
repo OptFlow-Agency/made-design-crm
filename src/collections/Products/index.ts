@@ -42,30 +42,34 @@ export const Products: CollectionConfig = {
           fields: [
             { name: 'description', type: 'textarea' },
             {
-              name: 'videos',
-              label: 'Showcase videos',
-              type: 'array',
-              maxRows: 6,
-              admin: { description: 'Short vertical videos shown in « Le sac en mouvement » on this product page. MP4, 5 MB max each. None: the section is hidden.' },
+              type: 'collapsible',
+              label: 'Product showcase',
               fields: [
+                { name: 'showcaseHeading', type: 'text', defaultValue: 'Le sac sous tous ses angles' },
+                { name: 'showcaseIntroduction', type: 'textarea' },
                 {
-                  name: 'video',
-                  type: 'upload',
-                  relationTo: 'media',
-                  required: true,
-                  filterOptions: { mimeType: { contains: 'video/' } },
-                  validate: async (value: unknown, { req }: { req: PayloadRequest }) => {
-                    const id = value && typeof value === 'object' && 'id' in value ? (value as { id: string }).id : value
-                    if (!id) return 'Choose a video.'
-                    const doc = await req.payload.findByID({ collection: 'media', id: id as string, depth: 0, req }).catch(() => null)
-                    if (!doc) return true
-                    if (!doc.mimeType?.startsWith('video/')) return 'This file is not a video.'
-                    if ((doc.filesize ?? 0) > MAX_VIDEO_BYTES) return `This video is ${((doc.filesize ?? 0) / 1024 / 1024).toFixed(1)} MB. Videos must be 5 MB or smaller.`
-                    return true
-                  },
+                  name: 'showcaseMedia', label: 'Images and videos', type: 'array', maxRows: 12,
+                  admin: { description: 'Drag to reorder. Desktop carousel; mobile grid. Leave empty to hide the section.' },
+                  fields: [
+                    {
+                      name: 'media', label: 'Image or video', type: 'upload', relationTo: 'media', required: true,
+                      filterOptions: { or: [{ mimeType: { contains: 'image/' } }, { mimeType: { equals: 'video/mp4' } }, { mimeType: { equals: 'video/webm' } }] },
+                      validate: async (value: unknown, { req }: { req: PayloadRequest }) => {
+                        const id = value && typeof value === 'object' && 'id' in value ? (value as { id: string }).id : value
+                        if (!id) return 'Choose an image or video.'
+                        const doc = await req.payload.findByID({ collection: 'media', id: id as string, depth: 0, req }).catch(() => null)
+                        if (!doc) return 'Media not found.'
+                        if (doc.mimeType?.startsWith('image/')) return true
+                        if (!['video/mp4', 'video/webm'].includes(doc.mimeType || '')) return 'Choose an image, MP4 or WebM video.'
+                        if ((doc.filesize ?? 0) > MAX_VIDEO_BYTES) return 'Videos must be 5 MB or smaller.'
+                        return true
+                      },
+                    },
+                    { name: 'caption', type: 'text', admin: { description: 'Optional caption shown below the media.' } },
+                    { name: 'alt', label: 'Image description', type: 'text', admin: { description: 'Optional override of the media library description.' } },
+                    { name: 'poster', label: 'Video cover', type: 'upload', relationTo: 'media', filterOptions: { mimeType: { contains: 'image/' } }, admin: { description: 'Optional cover image for videos.' } },
+                  ],
                 },
-                { name: 'poster', type: 'upload', relationTo: 'media', filterOptions: { mimeType: { contains: 'image/' } }, admin: { description: 'Cover image shown before playing. Optional.' } },
-                { name: 'caption', type: 'text', required: true, admin: { description: 'Short label under the video, e.g. « Déballage ».' } },
               ],
             },
             {

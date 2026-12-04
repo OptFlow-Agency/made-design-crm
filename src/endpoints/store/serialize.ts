@@ -54,12 +54,18 @@ export const productOut = (req: PayloadRequest, p: Product, storeThreshold?: num
     // — product page —
     short_description: p.shortDescription ?? null,
     images,
-    // Showcase videos (product « Media » tab). The poster is optional; the caption labels the card.
-    videos: (p.videos ?? []).flatMap((v) => {
-      if (!isDoc<Media>(v.video) || !v.video.url) return []
-      const poster = mediaOut(req, v.poster)
-      return [{ url: absoluteUrl(req, v.video.url), mime: v.video.mimeType ?? 'video/mp4', width: v.video.width ?? null, height: v.video.height ?? null, poster: poster?.sizes[800] ?? poster?.url ?? null, caption: v.caption }]
-    }),
+    showcase: {
+      heading: p.showcaseHeading || 'Le sac sous tous ses angles',
+      introduction: p.showcaseIntroduction || null,
+      items: (p.showcaseMedia ?? []).flatMap((item) => {
+        if (!isDoc<Media & { mimeType?: string }>(item.media) || !item.media.url) return []
+        const video = ['video/mp4', 'video/webm'].includes(item.media.mimeType || '')
+        if (!video && !item.media.mimeType?.startsWith('image/')) return []
+        const media = mediaOut(req, item.media, item.alt || item.media.alt || p.title)!
+        const poster = mediaOut(req, item.poster)
+        return [{ ...media, kind: video ? 'video' : 'image', caption: item.caption || null, poster: video ? poster?.sizes[800] || poster?.url || null : null }]
+      }),
+    },
     benefits: (p.benefits ?? []).map((b) => ({ icon: b.icon ?? 'sparkle', title: b.title, description: b.description ?? null })),
     details: d
       ? {
