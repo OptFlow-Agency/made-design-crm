@@ -329,6 +329,24 @@ To run Payload in production, you need to build and start the Admin panel. To do
 
 ### Deploying to Vercel
 
+#### Media uploads
+
+This app uses the S3 adapter with client uploads enabled. The admin obtains a signed
+upload URL, sends the file directly to Supabase Storage, and saves the media record
+through Payload. Sending video bytes to `/api/media` instead hits Vercel's request
+body limit and returns `413 FUNCTION_PAYLOAD_TOO_LARGE`.
+
+Keep the `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
+`S3_SECRET_ACCESS_KEY`, and `S3_PUBLIC_URL` environment variables configured in
+Vercel. Storage must allow browser CORS `PUT` requests from the admin origin,
+including the `Content-Type` and `If-None-Match` headers. The bucket's file size
+limit must also accommodate the videos being uploaded.
+
+After deploying, verify with a video larger than 4.5 MB: the browser should request
+`/api/storage-s3-generate-signed-url`, upload with `PUT` to storage, then save a
+small request to `/api/media`. Confirm the saved video plays. Without `S3_BUCKET`,
+local development continues to use local disk storage.
+
 This template can also be deployed to Vercel for free. You can get started by choosing the Vercel DB adapter during the setup of the template or by manually installing and configuring it:
 
 ```bash

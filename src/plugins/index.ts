@@ -44,6 +44,9 @@ export const plugins: Plugin[] = [
   s3Storage({
     enabled: Boolean(process.env.S3_BUCKET),
     alwaysInsertFields: true,
+    // Send file bytes straight to Supabase Storage: Vercel rejects large request bodies
+    // before Payload can apply the media collection's upload limits.
+    clientUploads: true,
     // `platform-media` (the Made Design logos) must be here too: its local folder is gitignored, so on Vercel the files would not exist.
     collections: {
       media: {
