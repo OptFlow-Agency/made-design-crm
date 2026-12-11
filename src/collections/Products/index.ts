@@ -1,7 +1,7 @@
 import type { CollectionConfig, PayloadRequest } from 'payload'
 
 import { moduleAccess } from '@/access/modules'
-import { MAX_VIDEO_BYTES } from '@/collections/Media'
+import { MAX_VIDEO_BYTES, MAX_VIDEO_MB } from '@/collections/Media'
 import { tenantSlugField } from '@/utilities/tenantFields'
 
 /** Icon keys the storefront knows how to draw. A fixed list so admins can't inject markup. */
@@ -61,7 +61,7 @@ export const Products: CollectionConfig = {
                         if (!doc) return 'Media not found.'
                         if (doc.mimeType?.startsWith('image/')) return true
                         if (!['video/mp4', 'video/webm'].includes(doc.mimeType || '')) return 'Choose an image, MP4 or WebM video.'
-                        if ((doc.filesize ?? 0) > MAX_VIDEO_BYTES) return 'Videos must be 5 MB or smaller.'
+                        if ((doc.filesize ?? 0) > MAX_VIDEO_BYTES) return `Videos must be ${MAX_VIDEO_MB} MB or smaller.`
                         return true
                       },
                     },
