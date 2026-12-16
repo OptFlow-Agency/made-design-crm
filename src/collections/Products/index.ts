@@ -1,5 +1,7 @@
 import type { CollectionConfig, PayloadRequest } from 'payload'
 
+import { APIError } from 'payload'
+import { idOf } from '@/utilities/ids'
 import { moduleAccess } from '@/access/modules'
 import { MAX_VIDEO_BYTES, MAX_VIDEO_MB } from '@/collections/Media'
 import { tenantSlugField } from '@/utilities/tenantFields'
@@ -32,6 +34,27 @@ export const Products: CollectionConfig = {
     defaultColumns: ['title', 'price', 'compareAtPrice', 'categories', 'stock', 'active'],
   },
   defaultSort: 'sortOrder',
+  hooks: {
+    beforeChange: [async ({ data, originalDoc, req }) => {
+      // Validate all changed gallery references in one read. Stock-only saves need no media lookup.
+      const images = (gallery: { image: unknown }[]) => gallery.map(row => idOf(row.image))
+      const tenant = idOf(data.tenant ?? originalDoc?.tenant)
+      const current = images(data.gallery ?? [])
+      if (!current.length || (tenant === idOf(originalDoc?.tenant) &&
+        JSON.stringify(current) === JSON.stringify(images(originalDoc?.gallery ?? [])))) return data
+      const ids = [...new Set(current.filter((id): id is string => Boolean(id)))]
+      if (!tenant || current.includes(undefined)) throw new APIError('Choose a valid gallery image.', 400)
+      const { docs } = await req.payload.find({
+        collection: 'media', req, depth: 0, pagination: false, limit: ids.length,
+        where: { and: [{ tenant: { equals: tenant } }, { id: { in: ids } }] },
+        select: { mimeType: true, filename: true },
+      })
+      if (docs.length !== ids.length || docs.some(media => !media.filename || !media.mimeType?.startsWith('image/'))) {
+        throw new APIError('Choose gallery images from this store’s media library.', 400, null, true)
+      }
+      return data
+    }],
+  },
   fields: [
     { name: 'title', type: 'text', required: true, admin: { components: { Cell: '@/collections/Products/components/TitleCell#TitleCell' } } },
     {
@@ -78,7 +101,7 @@ export const Products: CollectionConfig = {
               minRows: 1,
               admin: { description: 'First image is the main photo, second is shown on hover.' },
               fields: [
-                { name: 'image', type: 'upload', relationTo: 'media', required: true },
+                { name: 'image', type: 'upload', relationTo: 'media', required: true, filterOptions: { mimeType: { contains: 'image/' } } },
                 { name: 'alt', type: 'text', admin: { description: 'Overrides the media alt text. Describe what the photo shows.' } },
                 {
                   name: 'kind',

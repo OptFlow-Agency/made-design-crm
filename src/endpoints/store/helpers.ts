@@ -27,6 +27,9 @@ export const resolveTenant = async (req: PayloadRequest): Promise<Tenant> => {
   const slug = String(req.routeParams?.tenant ?? '')
   const found = await req.payload.find({
     collection: 'tenants',
+    select: { slug: true, domain: true, status: true },
+    pagination: false,
+    req,
     where: { slug: { equals: slug } },
     depth: 0,
     limit: 1,

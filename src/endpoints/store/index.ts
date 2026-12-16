@@ -1,17 +1,24 @@
-import type { Endpoint } from 'payload'
+import type { Endpoint, PayloadRequest } from 'payload'
 
 import { isValidMoroccanPhone } from '@/utilities/phone'
 import { isPromoUsable, promoDiscount } from '@/utilities/promo'
 import { effectivePrice, findVariant, stockInfo } from '@/utilities/pricing'
 
+import { publicRead } from './cache'
 import { absoluteUrl, parseItems, preflight, StoreError, storeHandler } from './helpers'
 import { mediaOut, paragraphs, productOut } from './serialize'
 
 const PATH = '/store/:tenant'
 
-/** The store-wide low-stock threshold, so "Only N left" follows the same setting everywhere. */
 const storeSettings = async (req: Parameters<typeof products.handler>[0], tenantId: string) =>
   (await req.payload.find({ collection: 'store-settings', where: { tenant: { equals: tenantId } }, depth: 1, limit: 1, pagination: false, overrideAccess: true })).docs[0]
+
+// Pricing reads need only a scalar threshold, without payment icons or shipping settings.
+const threshold = async (req: PayloadRequest, tenantId: string) =>
+  (await req.payload.find({
+    collection: 'store-settings', where: { tenant: { equals: tenantId } },
+    select: { lowStockThreshold: true }, depth: 0, limit: 1, pagination: false, overrideAccess: true, req,
+  })).docs[0]?.lowStockThreshold
 
 /** GET /api/store/:tenant/products[?collection=zman][&slug=azerwal][&featured=1] */
 const products: Endpoint = {
@@ -21,7 +28,7 @@ const products: Endpoint = {
     const params = new URL(req.url as string).searchParams
     const collection = params.get('collection')
     const slug = params.get('slug')
-    const [found, settings] = await Promise.all([
+    const [found, lowStockThreshold] = await Promise.all([
       req.payload.find({
         collection: 'products',
         where: {
@@ -34,29 +41,45 @@ const products: Endpoint = {
           ],
         },
         sort: ['sortOrder', '-createdAt'],
-        depth: 2,
+        depth: 1,
+        populate: {
+          categories: { slug: true },
+          products: { slug: true, active: true },
+          stories: { slug: true, title: true },
+        },
         pagination: false,
         overrideAccess: true,
       }),
-      storeSettings(req, tenant.id),
+      threshold(req, tenant.id),
     ])
-    return found.docs.map((p) => productOut(req, p, settings?.lowStockThreshold))
+    return found.docs.map((p) => productOut(req, p, lowStockThreshold))
   }, 'public, s-maxage=60, stale-while-revalidate=300'),
 }
 
-/** Loads the cart's products and prices them from the catalogue, never from the request. Also refuses unavailable stock. */
-const priceCart = async (req: Parameters<typeof products.handler>[0], tenantId: string, items: { slug: string; qty: number; variant?: string }[]) => {
-  const [found, settings] = await Promise.all([
-    req.payload.find({
-      collection: 'products',
-      where: { and: [{ tenant: { equals: tenantId } }, { active: { equals: true } }, { slug: { in: [...new Set(items.map((i) => i.slug))] } }] },
-      depth: 0,
-      pagination: false,
-      overrideAccess: true,
-    }),
-    storeSettings(req, tenantId),
-  ])
-  const bySlug = new Map(found.docs.map((p) => [p.slug, p]))
+type Cart = ReturnType<typeof parseItems>
+
+// A batch shares a single catalogue snapshot. Quantities are still checked per offer.
+const loadPricing = async (req: PayloadRequest, tenantId: string, items: Cart) => {
+  // The display threshold changes the stock label only. Cart validation needs quantity and availability.
+  const found = await req.payload.find({
+    collection: 'products',
+    where: { and: [{ tenant: { equals: tenantId } }, { active: { equals: true } }, { slug: { in: [...new Set(items.map((i) => i.slug))] } }] },
+    select: {
+      slug: true, price: true, promotion: true, trackInventory: true, stock: true,
+      variants: { name: true, price: true, stock: true, active: true },
+    },
+    depth: 0,
+    req,
+    pagination: false,
+    overrideAccess: true,
+  })
+  return {
+    bySlug: new Map(found.docs.map(p => [p.slug, p])),
+    byId: new Map(found.docs.map(p => [p.id, p])),
+  }
+}
+
+const priceCart = ({ bySlug, byId }: Awaited<ReturnType<typeof loadPricing>>, items: Cart) => {
   if (items.some((i) => !bySlug.has(i.slug))) throw new StoreError('invalid_items')
 
   const wanted = new Map<string, number>()
@@ -73,43 +96,62 @@ const priceCart = async (req: Parameters<typeof products.handler>[0], tenantId: 
   }
   for (const [key, qty] of wanted) {
     const [id, variant] = key.split('\u0000')
-    const p = found.docs.find((d) => d.id === id)!
-    const info = stockInfo(p, variant || null, settings?.lowStockThreshold)
+    const p = byId.get(id)!
+    const info = stockInfo(p, variant || null)
     if (!info.purchasable) throw new StoreError('out_of_stock')
     if (info.quantity != null && qty > info.quantity) throw new StoreError('insufficient_stock')
   }
   return { lines: [...lines.values()], lastProduct: bySlug.get(items[items.length - 1].slug)!.id, bySlug }
 }
 
-const findPromo = async (req: Parameters<typeof products.handler>[0], tenantId: string, code: unknown) => {
-  const normalized = String(code ?? '').trim().toUpperCase()
-  if (!normalized) return null
+const normalizeCode = (code: unknown) => String(code ?? '').trim().toUpperCase()
+
+const findPromos = async (req: PayloadRequest, tenantId: string, codes: string[]) => {
   const found = await req.payload.find({
     collection: 'promo-codes',
-    where: { and: [{ tenant: { equals: tenantId } }, { code: { equals: normalized } }] },
+    where: { and: [{ tenant: { equals: tenantId } }, { code: { in: [...new Set(codes)] } }] },
     depth: 0,
-    limit: 1,
+    limit: codes.length,
+    pagination: false,
     overrideAccess: true,
+    req,
   })
-  return found.docs[0] ?? null
+  return new Map(found.docs.map(code => [code.code, code]))
 }
 
-/** POST /api/store/:tenant/promo  { code, items: [{ slug, qty }] } → { percent, discount } | null */
+type PromoCheck = { code?: unknown; items?: unknown }
+
+/** POST /promo accepts a single cart or { checks: [...] }. Batch results retain input order. */
 const promo: Endpoint = {
   path: `${PATH}/promo`,
   method: 'post',
   handler: storeHandler(async ({ req, tenant }) => {
     const body = await req.json!()
-    const items = parseItems(body?.items)
-    const code = await findPromo(req, tenant.id, body?.code)
-    if (!code) return null
-
-    const { lines, lastProduct } = await priceCart(req, tenant.id, items)
-    const subtotal = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0)
-    if (!isPromoUsable(code, subtotal)) return null
-
-    const discount = promoDiscount(code, lines, lastProduct)
-    return discount > 0 ? { percent: code.percent, discount } : null
+    const batch = Array.isArray(body?.checks)
+    const checks: PromoCheck[] = batch ? body.checks : [body]
+    if (!checks.length || checks.length > 8) throw new StoreError('invalid_checks')
+    const carts = checks.map(c => ({ code: normalizeCode(c?.code), items: parseItems(c?.items) }))
+    const codes = carts.map(c => c.code).filter(Boolean)
+    if (!codes.length) return batch ? carts.map(() => null) : null
+    const [promos, pricing] = await Promise.all([
+      findPromos(req, tenant.id, codes),
+      loadPricing(req, tenant.id, carts.flatMap(c => c.items)),
+    ])
+    const results = carts.map(({ items, code }) => {
+      const promo = promos.get(code)
+      if (!promo) return null
+      try {
+        const { lines, lastProduct } = priceCart(pricing, items)
+        const subtotal = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0)
+        if (!isPromoUsable(promo, subtotal)) return null
+        const discount = promoDiscount(promo, lines, lastProduct)
+        return discount > 0 ? { percent: promo.percent, discount } : null
+      } catch (error) {
+        if (batch && error instanceof StoreError) return { error: error.code }
+        throw error
+      }
+    })
+    return batch ? results : results[0]
   }),
 }
 
@@ -134,8 +176,9 @@ const orders: Endpoint = {
     if (!customer.firstName || !customer.lastName || !customer.address || !customer.city) throw new StoreError('invalid_customer')
     if (!isValidMoroccanPhone(customer.phone)) throw new StoreError('invalid_phone')
 
-    const { bySlug } = await priceCart(req, tenant.id, items)
-    const code = body?.promo ? await findPromo(req, tenant.id, body.promo) : null
+    const { bySlug } = priceCart(await loadPricing(req, tenant.id, items), items)
+    const key = normalizeCode(body?.promo)
+    const code = key ? (await findPromos(req, tenant.id, [key])).get(key) : null
     if (body?.promo && !code) throw new StoreError('invalid_promo')
 
     const attribution = body?.attribution ?? {}
@@ -168,10 +211,10 @@ const settings: Endpoint = {
   path: `${PATH}/settings`,
   method: 'get',
   handler: storeHandler(async ({ req, tenant }) => {
-    const [s, zones] = await Promise.all([
+    const [s, zones] = await publicRead(tenant.id, 'settings', 300, () => Promise.all([
       storeSettings(req, tenant.id),
       req.payload.find({ collection: 'shipping-zones', where: { and: [{ tenant: { equals: tenant.id } }, { active: { equals: true } }] }, depth: 0, pagination: false, overrideAccess: true }),
-    ])
+    ]))
     if (!s) return null
     return {
       store_name: s.storeName,
@@ -209,14 +252,15 @@ const collections: Endpoint = {
   path: `${PATH}/collections`,
   method: 'get',
   handler: storeHandler(async ({ req, tenant }) => {
-    const found = await req.payload.find({
+    const found = await publicRead(tenant.id, 'collections', 3600, () => req.payload.find({
       collection: 'categories',
       where: { and: [{ tenant: { equals: tenant.id } }, { active: { equals: true } }] },
       sort: 'sortOrder',
+      populate: { products: { slug: true } },
       depth: 1,
       pagination: false,
       overrideAccess: true,
-    })
+    }))
     return found.docs.map((c) => ({
       slug: c.slug,
       name: c.title,
@@ -241,16 +285,17 @@ const content: Endpoint = {
   method: 'get',
   handler: storeHandler(async ({ req, tenant }) => {
     const placement = new URL(req.url as string).searchParams.get('placement')
-    const found = await req.payload.find({
+    const found = await publicRead(tenant.id, placement === 'home' || placement === 'global' ? 'content:' + placement : null, 3600, () => req.payload.find({
       collection: 'content-sections',
       where: { and: [{ tenant: { equals: tenant.id } }, { active: { equals: true } }, ...(placement ? [{ placement: { in: [placement, 'global'] } }] : [])] },
       sort: 'sortOrder',
-      depth: 2,
+      populate: { products: { slug: true }, categories: { slug: true }, stories: { slug: true } },
+      depth: 1,
       pagination: false,
       overrideAccess: true,
-    })
+    }))
     const slugOf = (v: unknown) => (typeof v === 'object' && v ? (v as { slug?: string }).slug : undefined)
-    return found.docs.filter(inWindow).map((c) => ({
+    return found.docs.filter(section => inWindow(section)).map((c) => ({
       id: c.id,
       placement: c.placement,
       type: c.type,
@@ -356,7 +401,7 @@ const stories: Endpoint = {
   method: 'get',
   handler: storeHandler(async ({ req, tenant }) => {
     const params = new URL(req.url as string).searchParams
-    const found = await req.payload.find({
+    const found = await publicRead(tenant.id, params.get('kind') === 'craftsmanship' && !params.get('slug') ? 'stories:craftsmanship' : null, 3600, () => req.payload.find({
       collection: 'stories',
       where: {
         and: [
@@ -367,10 +412,11 @@ const stories: Endpoint = {
         ],
       },
       sort: ['sortOrder', '-publishedAt'],
-      depth: 2,
+      populate: { products: { slug: true } },
+      depth: 1,
       pagination: false,
       overrideAccess: true,
-    })
+    }))
     return found.docs
       .filter((st) => st.kind !== 'craftsmanship' || st.verified)
       .filter((st) => !st.publishedAt || new Date(st.publishedAt).getTime() <= Date.now())
@@ -491,14 +537,14 @@ const testimonials: Endpoint = {
   method: 'get',
   handler: storeHandler(async ({ req, tenant }) => {
     const params = new URL(req.url as string).searchParams
-    const found = await req.payload.find({
+    const found = await publicRead(tenant.id, params.get('featured') ? 'testimonials:featured' : 'testimonials', 900, () => req.payload.find({
       collection: 'testimonials',
       where: { and: [{ tenant: { equals: tenant.id } }, { active: { equals: true } }, ...(params.get('featured') ? [{ featured: { equals: true } }] : [])] },
       sort: ['sortOrder', '-createdAt'],
       depth: 1,
       pagination: false,
       overrideAccess: true,
-    })
+    }))
     return found.docs.map((t) => ({
       author: t.author,
       role: t.role ?? null,

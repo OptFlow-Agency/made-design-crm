@@ -33,6 +33,7 @@ import { PlatformMedia } from '@/collections/PlatformMedia'
 import { Tenants } from '@/collections/Tenants'
 import { Users } from '@/collections/Users'
 import { PlatformSettings } from '@/globals/PlatformSettings'
+import { withStoreInvalidation } from '@/endpoints/store/cache'
 import { storeEndpoints } from '@/endpoints/store'
 import { plugins } from './plugins'
 
@@ -83,20 +84,20 @@ export default buildConfig({
     Tenants,
     Users,
     PlatformMedia,
-    Media,
-    Categories,
-    Products,
+    withStoreInvalidation(Media),
+    withStoreInvalidation(Categories),
+    withStoreInvalidation(Products),
     Customers,
     Orders,
     PromoCodes,
     Offers,
     Reviews,
-    Stories,
-    Testimonials,
+    withStoreInvalidation(Stories),
+    withStoreInvalidation(Testimonials),
     Faqs,
-    ContentSections,
-    ShippingZones,
-    StoreSettings,
+    withStoreInvalidation(ContentSections),
+    withStoreInvalidation(ShippingZones),
+    withStoreInvalidation(StoreSettings),
   ],
   globals: [PlatformSettings],
   db: postgresAdapter({

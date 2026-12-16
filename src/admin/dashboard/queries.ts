@@ -1,7 +1,11 @@
 import type { Payload, Where } from 'payload'
 
-import { stockInfo } from '@/utilities/pricing'
-import type { Order, Product, Tenant, User } from '@/payload-types'
+import { sql } from '@payloadcms/db-postgres'
+import { canRead } from '@/access/modules'
+import { checkRole } from '@/access/utilities'
+import { idOf } from '@/utilities/ids'
+import { DEFAULT_LOW_STOCK } from '@/utilities/pricing'
+import type { Order, Tenant, User } from '@/payload-types'
 
 export const RANGES = { '7d': 7, '30d': 30, '90d': 90 } as const
 export type RangeKey = keyof typeof RANGES
@@ -9,7 +13,6 @@ export const parseRange = (v: unknown): RangeKey => (typeof v === 'string' && v 
 
 /** Orders that no longer count as sales. */
 const VOID = ['cancelled', 'returned']
-const ORDER_CAP = 5000
 const DAY = 86_400_000
 
 export type Day = { date: string; revenue: number; orders: number }
@@ -17,6 +20,14 @@ export type RecentOrder = Pick<Order, 'id' | 'orderNumber' | 'firstName' | 'last
 export type StockAlert = { id: string; title: string; sku: string | null; quantity: number; status: 'low_stock' | 'out_of_stock' }
 
 type Ctx = { payload: Payload; user: User; tenant: Tenant }
+// Direct aggregate queries must enforce module access AND membership before touching tenant rows.
+function authorize(user: User, tenant: Tenant, collection: 'orders' | 'products') {
+  if (checkRole(['admin'], user)) return
+  if (!canRead(user, collection) || !user.tenants?.some(row => idOf(row.tenant) === tenant.id)) {
+    throw new Error('No access to this store')
+  }
+}
+
 const scope = (tenant: Tenant): Where => ({ tenant: { equals: tenant.id } })
 const dayKey = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -26,29 +37,29 @@ export async function loadSales({ payload, user, tenant }: Ctx, days: number) {
   const start = new Date(todayStart.getTime() - (days - 1) * DAY)
   const prevStart = new Date(start.getTime() - days * DAY)
 
-  const { docs } = await payload.find({
-    collection: 'orders',
-    where: { and: [scope(tenant), { createdAt: { greater_than_equal: prevStart.toISOString() } }, { status: { not_in: VOID } }] },
-    select: { total: true, createdAt: true },
-    sort: '-createdAt',
-    limit: ORDER_CAP,
-    pagination: false,
-    depth: 0,
-    user,
-    overrideAccess: false,
-  })
+  authorize(user, tenant, 'orders')
+  const { rows } = await payload.db.drizzle.execute(sql`
+    SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+           count(*)::int AS orders, coalesce(sum(total), 0) AS revenue
+    FROM orders WHERE tenant_id = ${tenant.id}
+      AND created_at >= ${prevStart.toISOString()} AND status NOT IN ('cancelled', 'returned')
+    GROUP BY 1
+  `)
 
   const series: Day[] = Array.from({ length: days }, (_, i) => ({ date: dayKey(new Date(start.getTime() + i * DAY)), revenue: 0, orders: 0 }))
   const index = new Map(series.map((d, i) => [d.date, i]))
   const prev = { revenue: 0, orders: 0 }
-  for (const o of docs) {
-    const created = new Date(o.createdAt)
-    const i = index.get(dayKey(created))
-    if (i != null) { series[i].revenue += o.total ?? 0; series[i].orders += 1 }
-    else if (created < start) { prev.revenue += o.total ?? 0; prev.orders += 1 }
+  for (const row of rows) {
+    const day = String(row.day)
+    const i = index.get(day)
+    const target = i != null ? series[i] : day < dayKey(start) ? prev : null
+    if (target) {
+      target.revenue += Number(row.revenue)
+      target.orders += Number(row.orders)
+    }
   }
   const current = series.reduce((a, d) => ({ revenue: a.revenue + d.revenue, orders: a.orders + d.orders }), { revenue: 0, orders: 0 })
-  return { series, current, prev, truncated: docs.length >= ORDER_CAP }
+  return { series, current, prev }
 }
 
 export async function loadOrderCounts({ payload, user, tenant }: Ctx) {
@@ -73,48 +84,47 @@ export async function loadRecentOrders({ payload, user, tenant }: Ctx, limit = 8
 
 /** Catalogue size and the tracked products that need restocking, judged by the same rules the storefront uses. */
 export async function loadInventory({ payload, user, tenant }: Ctx) {
-  const where = scope(tenant)
-  const [total, active, tracked, settings] = await Promise.all([
-    payload.count({ collection: 'products', where, user, overrideAccess: false }),
-    payload.count({ collection: 'products', where: { and: [where, { active: { equals: true } }] }, user, overrideAccess: false }),
-    payload.find({
-      collection: 'products',
-      where: { and: [where, { trackInventory: { equals: true } }] },
-      select: { title: true, sku: true, trackInventory: true, stock: true, lowStockThreshold: true, variants: true },
-      limit: 1000,
-      pagination: false,
-      depth: 0,
-      user,
-      overrideAccess: false,
-    }),
-    // Not sensitive, and staff without the Settings module still need the right threshold.
-    payload.find({ collection: 'store-settings', where, select: { lowStockThreshold: true }, limit: 1, depth: 0, overrideAccess: true }).catch(() => null),
-  ])
-  const storeThreshold = settings?.docs?.[0]?.lowStockThreshold ?? null
-
-  const alerts: StockAlert[] = []
-  for (const p of tracked.docs as Product[]) {
-    const info = stockInfo(p as never, null, storeThreshold)
-    if (info.status === 'low_stock' || info.status === 'out_of_stock') {
-      alerts.push({ id: p.id, title: p.title, sku: p.sku ?? null, quantity: info.quantity ?? 0, status: info.status })
-    }
-  }
-  alerts.sort((a, b) => a.quantity - b.quantity || a.title.localeCompare(b.title))
-  return { total: total.totalDocs, active: active.totalDocs, tracked: tracked.docs.length, alerts }
+  authorize(user, tenant, 'products')
+  // Match stockInfo: inactive variants contribute zero and product overrides take precedence.
+  const { rows } = await payload.db.drizzle.execute(sql`
+    WITH stock AS (
+      SELECT p.id, p.title, p.sku, p.active, p.track_inventory,
+        greatest(0, coalesce(v.quantity, p.stock, 0)) AS quantity,
+        coalesce(p.low_stock_threshold,
+          (SELECT low_stock_threshold FROM store_settings WHERE tenant_id = ${tenant.id} LIMIT 1),
+          ${DEFAULT_LOW_STOCK}) AS threshold
+      FROM products p LEFT JOIN LATERAL (
+        SELECT sum(CASE WHEN active IS FALSE THEN 0 ELSE greatest(0, stock) END) AS quantity
+        FROM products_variants WHERE _parent_id = p.id
+      ) v ON p.track_inventory
+      WHERE p.tenant_id = ${tenant.id}
+    )
+    SELECT count(*)::int AS total, count(*) FILTER (WHERE active)::int AS active,
+      count(*) FILTER (WHERE track_inventory)::int AS tracked,
+      json_agg(json_build_object('id', id, 'title', title, 'sku', sku, 'quantity', quantity,
+        'status', CASE WHEN quantity = 0 THEN 'out_of_stock' ELSE 'low_stock' END)
+        ORDER BY quantity, title) FILTER (WHERE track_inventory AND quantity <= greatest(0, threshold)) AS alerts
+    FROM stock
+  `)
+  const row = rows[0]
+  return { total: Number(row.total), active: Number(row.active), tracked: Number(row.tracked), alerts: (row.alerts ?? []) as StockAlert[] }
 }
 
 /** Agency view: one row per store with its order load. Platform admins only (caller checks). */
 export async function loadAgencyOverview({ payload, user }: { payload: Payload; user: User }) {
+  if (!checkRole(['admin'], user)) throw new Error('Platform admin required')
   const { docs: tenants } = await payload.find({ collection: 'tenants', limit: 100, depth: 0, sort: 'name', user, overrideAccess: false })
-  const rows = await Promise.all(
-    tenants.map(async (t) => {
-      const count = (status?: string) =>
-        payload.count({ collection: 'orders', where: { and: [{ tenant: { equals: t.id } }, ...(status ? [{ status: { equals: status } }] : [])] }, user, overrideAccess: false }).then((r) => r.totalDocs).catch(() => 0)
-      const [orders, pending] = await Promise.all([count(), count('new')])
-      return { tenant: t, orders, pending }
-    }),
-  )
-  return rows
+  if (!tenants.length) return []
+  const { rows } = await payload.db.drizzle.execute(sql`
+    SELECT tenant_id, count(*)::int AS orders, count(*) FILTER (WHERE status = 'new')::int AS pending
+    FROM orders WHERE tenant_id IN (${sql.join(tenants.map(t => sql`${t.id}`), sql`, `)})
+    GROUP BY tenant_id
+  `)
+  const counts = new Map(rows.map(row => [String(row.tenant_id), row]))
+  return tenants.map(tenant => {
+    const row = counts.get(tenant.id)
+    return { tenant, orders: Number(row?.orders ?? 0), pending: Number(row?.pending ?? 0) }
+  })
 }
 
 export const percentChange = (now: number, before: number) => (before > 0 ? ((now - before) / before) * 100 : null)

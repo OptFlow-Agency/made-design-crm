@@ -38,8 +38,20 @@ export const prepareOrder: CollectionBeforeChangeHook = async ({ data, operation
     if (!items.length) throw new APIError('An order needs at least one item', 400)
 
     // 1. Snapshot catalogue data and take the price from the product.
+    const ids = [...new Set(items.map(item => idOf(item.product)))]
+    if (!tenant || ids.includes(undefined)) throw new APIError('Invalid order items', 400)
+    const { docs } = await payload.find({
+      collection: 'products', req, depth: 1, pagination: false, limit: ids.length,
+      where: { and: [{ tenant: { equals: tenant } }, { id: { in: ids } }] },
+      select: {
+        title: true, gallery: true, active: true, price: true, promotion: true, trackInventory: true, stock: true,
+        variants: { name: true, price: true, stock: true, active: true },
+      },
+    })
+    const products = new Map(docs.map(product => [product.id, product]))
     for (const item of items) {
-      const product = await payload.findByID({ collection: 'products', id: idOf(item.product) as string, depth: 1, req })
+      const product = products.get(idOf(item.product)!)
+      if (!product) throw new APIError('Invalid order item', 400)
       if (!product.active) throw new APIError(`${product.title} is no longer available`, 400)
       if (item.variantName && !findVariant(product, item.variantName)) throw new APIError(`${product.title}: unknown option "${item.variantName}"`, 400)
       const firstImage = product.gallery?.[0]?.image
@@ -62,12 +74,9 @@ export const prepareOrder: CollectionBeforeChangeHook = async ({ data, operation
     items = data.items = merged
 
     // 2b. Stock: refuse lines that exceed real availability (only for products that track inventory).
-    const settings = tenant
-      ? await payload.find({ collection: 'store-settings', where: { tenant: { equals: tenant } }, depth: 0, limit: 1, req })
-      : undefined
     for (const item of items) {
-      const product = await payload.findByID({ collection: 'products', id: idOf(item.product) as string, depth: 0, req })
-      const info = stockInfo(product, item.variantName, settings?.docs[0]?.lowStockThreshold)
+      const product = products.get(idOf(item.product)!)!
+      const info = stockInfo(product, item.variantName)
       if (!info.purchasable) throw new APIError(`out_of_stock:${product.title}`, 400)
       if (info.quantity != null && item.quantity > info.quantity) throw new APIError(`insufficient_stock:${product.title}:${info.quantity}`, 400)
     }

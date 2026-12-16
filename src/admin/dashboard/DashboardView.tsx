@@ -131,7 +131,6 @@ const DashboardView = async (props: any) => {
               ) : (
                 <SalesChart series={sales.series} currency={currency} />
               )}
-              {sales.truncated && <p className="ds-note">Showing the most recent 5,000 orders only.</p>}
             </Panel>
           )}
 
