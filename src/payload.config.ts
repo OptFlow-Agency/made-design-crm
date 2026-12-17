@@ -109,6 +109,23 @@ export default buildConfig({
     push: false,
     pool: {
       connectionString: resolveConnectionString(),
+      // Payload validates relationship fields concurrently inside a single transaction.
+      // Serialize Drizzle's promise queries per connection, leaving the pool free to run
+      // other transactions in parallel. Keep the native callback and stream APIs intact.
+      onConnect(client) {
+        let ready = Promise.resolve()
+        client.query = new Proxy(client.query, {
+          apply(query, target, args) {
+            if (typeof args.at(-1) === 'function' || args[0]?.submit || args[0]?.callback) {
+              return Reflect.apply(query, target, args)
+            }
+            const result = ready.then(() => Reflect.apply(query, target, args))
+            // Propagate errors to the caller, but allow the subsequent ROLLBACK to run.
+            ready = result.then(() => undefined, () => undefined)
+            return result
+          },
+        })
+      },
       // Serverless: every instance has its own pool, and Supabase's pooler allows few clients in total.
       // Keep each instance small and release idle connections fast. Override with DATABASE_POOL_MAX. Local dev gets a bigger pool: an admin page fires several queries at once and a save holds a transaction.
       // Must be > 2: a save holds one client for its transaction while Payload runs other queries (e.g. the
