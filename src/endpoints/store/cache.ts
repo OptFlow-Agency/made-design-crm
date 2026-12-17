@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { revalidateTag, unstable_cache } from 'next/cache'
 import { idOf } from '@/utilities/ids'
+import { scheduleCatalogRefresh } from './catalogCache'
 
 const tag = (id: string) => `store-content:${id}`
 
@@ -26,13 +27,17 @@ export function withStoreInvalidation(config: CollectionConfig): CollectionConfi
     ...config,
     hooks: {
       ...config.hooks,
-      afterChange: [...(config.hooks?.afterChange ?? []), ({ doc, previousDoc }) => {
+      afterChange: [...(config.hooks?.afterChange ?? []), ({ doc, previousDoc, req }) => {
+        if (config.slug === 'products' || (config.slug === 'media' && previousDoc?.id)) {
+          scheduleCatalogRefresh(req, idOf(doc.tenant), idOf(previousDoc?.tenant))
+        }
         // Related documents reference products by slug only. Stock changes are frequent.
         if (config.slug === 'products' && previousDoc?.slug === doc.slug && idOf(previousDoc?.tenant) === idOf(doc.tenant)) return doc
         invalidate(idOf(doc.tenant), idOf(previousDoc?.tenant))
         return doc
       }],
-      afterDelete: [...(config.hooks?.afterDelete ?? []), ({ doc }) => {
+      afterDelete: [...(config.hooks?.afterDelete ?? []), ({ doc, req }) => {
+        if (config.slug === 'products' || config.slug === 'media') scheduleCatalogRefresh(req, idOf(doc.tenant))
         invalidate(idOf(doc.tenant))
         return doc
       }],

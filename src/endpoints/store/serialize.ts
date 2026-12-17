@@ -5,17 +5,24 @@ import { effectivePrice, isPromotionLive, stockInfo, strikePrice } from '@/utili
 
 import { absoluteUrl } from './helpers'
 
-type Media = { url?: string | null; alt?: string | null; width?: number | null; height?: number | null; sizes?: Record<string, { url?: string | null } | undefined> }
+type Media = { updatedAt?: string; mimeType?: string | null; url?: string | null; alt?: string | null; width?: number | null; height?: number | null; sizes?: Record<string, { url?: string | null } | undefined> }
 
 const isDoc = <T extends object>(v: unknown): v is T => typeof v === 'object' && v !== null
 
 /** Public shape of a media upload, with the responsive sizes the storefront can put in a srcset. */
 export const mediaOut = (req: PayloadRequest, media: unknown, alt?: string | null) => {
   if (!isDoc<Media>(media) || !media.url) return null
+  // Replacing a file can keep its storage path. Version originals and derivatives together.
+  const version = media.mimeType?.startsWith('image/') && media.updatedAt
+    ? Date.parse(media.updatedAt) : 0
+  const urlFor = (path: string) => {
+    const url = absoluteUrl(req, path)!
+    return version ? `${url}${url.includes('?') ? '&' : '?'}v=${version}` : url
+  }
   const sizes: Record<number, string> = {}
-  if (media.sizes?.thumb?.url) sizes[480] = absoluteUrl(req, media.sizes.thumb.url)!
-  if (media.sizes?.medium?.url) sizes[800] = absoluteUrl(req, media.sizes.medium.url)!
-  return { url: absoluteUrl(req, media.url), alt: alt || media.alt || '', width: media.width ?? null, height: media.height ?? null, sizes }
+  if (media.sizes?.thumb?.url) sizes[480] = urlFor(media.sizes.thumb.url)
+  if (media.sizes?.medium?.url) sizes[800] = urlFor(media.sizes.medium.url)
+  return { url: urlFor(media.url), alt: alt || media.alt || '', width: media.width ?? null, height: media.height ?? null, sizes }
 }
 
 const lines = (text?: string | null) => (text ?? '').split(/\n{2,}/).map((t) => t.trim()).filter(Boolean)
@@ -25,13 +32,12 @@ export const paragraphs = lines
 export const productOut = (req: PayloadRequest, p: Product, storeThreshold?: number | null) => {
   const gallery = (p.gallery ?? []).filter((g) => isDoc(g.image))
   const images = gallery.map((g) => ({ ...mediaOut(req, g.image, g.alt || p.title)!, kind: g.kind ?? 'front' }))
-  const [first, second] = gallery.map((g) => g.image as Media)
+  const [first, second] = images
   const cats = (p.categories ?? []).filter((c): c is Exclude<typeof c, string> => typeof c === 'object' && c !== null)
   const stock = stockInfo(p, null, storeThreshold)
   const live = isPromotionLive(p)
   const d = p.details
   const craft = p.craftsmanship
-  const sizesOf = (m: Media | undefined) => mediaOut(req, m)?.sizes ?? {}
   const story = isDoc<{ slug: string; title: string }>(craft?.brandStory) ? craft!.brandStory : null
 
   return {
@@ -40,10 +46,10 @@ export const productOut = (req: PayloadRequest, p: Product, storeThreshold?: num
     name: p.title,
     price: effectivePrice(p),
     was_price: strikePrice(p),
-    image: absoluteUrl(req, first?.url),
-    image2: absoluteUrl(req, second?.url),
-    image_sizes: sizesOf(first),
-    image2_sizes: sizesOf(second),
+    image: first?.url ?? null,
+    image2: second?.url ?? null,
+    image_sizes: first?.sizes ?? {},
+    image2_sizes: second?.sizes ?? {},
     alt: p.gallery?.[0]?.alt || first?.alt || p.title,
     description: p.description ?? '',
     is_new: Boolean(p.isNew),

@@ -86,7 +86,7 @@ type Handler = (ctx: { req: PayloadRequest; tenant: Tenant }) => Promise<unknown
  * origins, and turns thrown errors into `{ error: code }` JSON.
  */
 export const storeHandler =
-  (handler: Handler, cache?: string) =>
+  (handler: Handler, cache?: string, tag?: (tenantID: string) => string) =>
   async (req: PayloadRequest): Promise<Response> => {
     let tenant: Tenant | undefined
     try {
@@ -95,7 +95,10 @@ export const storeHandler =
       if (origin && !isAllowedOrigin(tenant, origin)) throw new StoreError('origin_not_allowed', 403)
 
       const body = await handler({ req, tenant })
-      return Response.json(body, { headers: { ...corsHeaders(req, tenant), ...(cache ? { 'Cache-Control': cache } : {}) } })
+      const headers = corsHeaders(req, tenant)
+      if (cache) headers['Cache-Control'] = cache
+      if (tag) headers['Vercel-Cache-Tag'] = tag(tenant.id)
+      return Response.json(body, { headers })
     } catch (e) {
       const status = e instanceof StoreError ? e.status : e instanceof APIError ? e.status : 500
       const code = e instanceof StoreError ? e.code : e instanceof APIError && status < 500 ? e.message : 'server_error'

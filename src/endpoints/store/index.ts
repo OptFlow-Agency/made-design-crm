@@ -5,6 +5,7 @@ import { isPromoUsable, promoDiscount } from '@/utilities/promo'
 import { effectivePrice, findVariant, stockInfo } from '@/utilities/pricing'
 
 import { publicRead } from './cache'
+import { catalogTag } from './catalogCache'
 import { absoluteUrl, parseItems, preflight, StoreError, storeHandler } from './helpers'
 import { mediaOut, paragraphs, productOut } from './serialize'
 
@@ -53,7 +54,7 @@ const products: Endpoint = {
       threshold(req, tenant.id),
     ])
     return found.docs.map((p) => productOut(req, p, lowStockThreshold))
-  }, 'public, s-maxage=60, stale-while-revalidate=300'),
+  }, 'public, max-age=0, s-maxage=60, stale-while-revalidate=300', catalogTag),
 }
 
 type Cart = ReturnType<typeof parseItems>
